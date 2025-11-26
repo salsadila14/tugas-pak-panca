@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Smart Monitoring Suhu & Kelembapan</title>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <!-- Google Font -->
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg: #eef4ff;
+      --card: rgba(255,255,255,0.65);
+      --glass-border: rgba(255,255,255,0.35);
+      --primary: #4175ff;
+      --danger: #ff3b59;
+      --text-dark: #1a1a1a;
+      --text-soft: #606060;
+    }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: "Poppins", sans-serif;
+      background: linear-gradient(135deg,#dbe9ff,#f1f5ff,#e8f1ff);
+      min-height: 100vh;
+    }
+
+    h1 {
+      font-size: 1.9rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+      color: var(--text-dark);
+    }
+
+    p.sub {
+      color: var(--text-soft);
+      font-size: 0.95rem;
+      margin-top: 0;
+      margin-bottom: 20px;
+    }
+
+    /* Cards */
+    .cards {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .card {
+      flex: 1;
+      min-width: 220px;
+      padding: 20px;
+      border-radius: 18px;
+      background: var(--card);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 4px 22px rgba(0,0,0,0.08);
+      transition: 0.25s;
+    }
+
+    .card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 6px 26px rgba(0,0,0,0.12);
+    }
+
+    .label {
+      font-size: 0.9rem;
+      color: var(--text-soft);
+    }
+
+    .value {
+      font-size: 2.2rem;
+      font-weight: 600;
+      color: var(--text-dark);
+    }
+
+    .warn {
+      margin-top: 6px;
+      font-size: 0.85rem;
+      color: var(--danger);
+      font-weight: 600;
+    }
+
+    /* Charts */
+    #charts {
+      margin-top: 28px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 24px;
+    }
+
+    .chart-box {
+      flex: 1;
+      min-width: 350px;
+      max-width: 480px;
+      background: var(--card);
+      padding: 20px;
+      border-radius: 18px;
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 4px 22px rgba(0,0,0,0.08);
+    }
+  </style>
+</head>
+
+<body>
+
+  <h1>Freeze Guard</h1>
+  <p class="sub"> — pastikan produk tetap aman.</p>
+
+  <!-- STATUS CARDS -->
+  <div class="cards">
+    
+    <div class="card">
+      <div class="label">Suhu (°C)</div>
+      <div class="value" id="tempVal">--</div>
+      <div class="warn" id="tempWarn"></div>
+    </div>
+
+    <div class="card">
+      <div class="label">Kelembapan (%)</div>
+      <div class="value" id="humVal">--</div>
+      <div class="warn" id="humWarn"></div>
+    </div>
+
+    <div class="card">
+      <div class="label">Terakhir Diperbarui</div>
+      <div class="value" id="lastTime" style="font-size:1.3rem">--</div>
+      <p class="label">Polling otomatis setiap 2 detik</p>
+    </div>
+
+  </div>
+
+  <!-- CHART SECTION -->
+  <div id="charts">
+    <div class="chart-box">
+      <canvas id="tempChart"></canvas>
+    </div>
+    <div class="chart-box">
+      <canvas id="humChart"></canvas>
+    </div>
+  </div>
+
+<script>
+const SENSOR_URL = "/data";
+const POLL_INTERVAL = 2000;
+
+const tempCtx = document.getElementById("tempChart").getContext("2d");
+const humCtx  = document.getElementById("humChart").getContext("2d");
+
+let labels = [];
+let tempData = [];
+let humData = [];
+const maxPoints = 30;
+
+const tempChart = new Chart(tempCtx, {
+  type: "line",
+  data: {
+    labels,
+    datasets: [{
+      label: "Suhu (°C)",
+      data: tempData,
+      borderWidth: 3,
+      borderColor: "#4175ff",
+      tension: 0.35
+    }]
+  },
+  options: { responsive: true }
+});
+
+const humChart = new Chart(humCtx, {
+  type: "line",
+  data: {
+    labels,
+    datasets: [{
+      label: "Kelembapan (%)",
+      data: humData,
+      borderWidth: 3,
+      borderColor: "#6a5cff",
+      tension: 0.35
+    }]
+  },
+  options: { responsive: true }
+});
+
+function updateUI(d) {
+  const tVal = document.getElementById("tempVal");
+  const hVal = document.getElementById("humVal");
+  const tWarn = document.getElementById("tempWarn");
+  const hWarn = document.getElementById("humWarn");
+  const timeEl = document.getElementById("lastTime");
+
+  if (d.error) {
+    tVal.textContent = "--";
+    hVal.textContent = "--";
+    tWarn.textContent = "Error koneksi";
+    return;
+  }
+
+  const t = d.temperature;
+  const h = d.humidity;
+
+  tVal.textContent = t + "°C";
+  hVal.textContent = h + "%";
+  timeEl.textContent = new Date().toLocaleTimeString();
+
+  /* PERINGATAN BERDASARKAN PRODUK */
+  if (t > 30) {
+    tWarn.textContent = "⚠️ Panas tinggi! Risiko produk cepat rusak.";
+  } else if (t < -5) {
+    tWarn.textContent = "❄️ Suhu beku — aman untuk es krim/frozen food.";
+  } else if (t < 10) {
+    tWarn.textContent = "Suhu dingin cocok untuk kue & makanan sensitif.";
+  } else {
+    tWarn.textContent = "";
+  }
+
+  if (h > 80) {
+    hWarn.textContent = "⚠️ Kelembapan sangat tinggi — risiko jamur!";
+  } else {
+    hWarn.textContent = "";
+  }
+
+  /* UPDATE CHART */
+  labels.push(new Date().toLocaleTimeString());
+  tempData.push(t);
+  humData.push(h);
+
+  if (labels.length > maxPoints) {
+    labels.shift();
+    tempData.shift();
+    humData.shift();
+  }
+
+  tempChart.update();
+  humChart.update();
+}
+
+async function poll() {
+  try {
+    const r = await fetch(SENSOR_URL);
+    const json = await r.json();
+    updateUI(json);
+  } catch (e) {
+    updateUI({ error: e.message });
+  }
+}
+
+setInterval(poll, POLL_INTERVAL);
+</script>
+
+</body>
+</html>
